@@ -98,9 +98,26 @@ frz = new_props(PP, np.maximum(TT, T_FREEZE), TT)
 src = open(SCRIPT_50).read()
 CONTROL_PHASES = re.search(r'CONTROL_PHASES\s*=\s*"""\\?\n(.*?)"""', src, re.S).group(1)
 el = dict(zip(['Si', 'Mg', 'Fe', 'Ca', 'Al', 'Na', 'Cr'], cv[:7]))
+def read_f56(f56):
+    # fort.56: line 1 parameter set, line 2 column names, line 3 the point. A run that did not
+    # converge can leave the header only, or '****' fields: treat both as a failed point.
+    if not os.path.exists(f56):
+        return None
+    lines = open(f56).read().splitlines()
+    if len(lines) < 3 or len(lines[2].split()) != len(lines[1].split()):
+        return None
+    try:
+        row = dict(zip(lines[1].split(), [float(v) for v in lines[2].split()]))
+    except ValueError:
+        return None
+    return {'rho': row['rho(g/cm^3)'], 'Vp': row['VP(km/s)'], 'Vs': row['VS(km/s)']}
+
 def run_hef(i):
     rd = os.path.join(WORK_DIR, f'pt_{i:02d}')
     os.makedirs(rd, exist_ok=True)
+    f56 = os.path.join(rd, 'fort.56')
+    if read_f56(f56) is not None:                       # already computed in an earlier run
+        return read_f56(f56)
     lines = [f'{PP[i]:.4f},{PP[i]:.4f},1,{TT[i]:.2f},{TT[i]:.2f},0,0,0,0', '8,2,4,2', 'oxides']
     lines += [f'{k:>2}      {v:.5f}     {v:.5f}    0' for k, v in el.items()]
     lines += [f' O      {cv[7]:.5f}     {cv[7]:.5f}    0', '1,1,1,1', PAR_DIR, '73', CONTROL_PHASES]
@@ -108,7 +125,6 @@ def run_hef(i):
     if not os.path.exists(os.path.join(rd, 'main')):
         shutil.copy2(HEFESTO_MAIN, os.path.join(rd, 'main'))
         os.chmod(os.path.join(rd, 'main'), 0o755)
-    f56 = os.path.join(rd, 'fort.56')
     if os.path.exists(f56):
         os.remove(f56)
     try:
@@ -116,19 +132,16 @@ def run_hef(i):
             subprocess.run(['./main'], cwd=rd, stdout=log, stderr=log, timeout=HEF_TIMEOUT)
     except subprocess.TimeoutExpired:
         return None
-    if not os.path.exists(f56) or os.path.getsize(f56) == 0:
-        return None
-    with open(f56) as f:
-        f.readline()
-        cols = f.readline().split()
-    row = pd.read_csv(f56, sep=r'\s+', skiprows=2, names=cols).iloc[0]
-    return {'rho': float(row['rho(g/cm^3)']), 'Vp': float(row['VP(km/s)']), 'Vs': float(row['VS(km/s)'])}
+    return read_f56(f56)
 
 print(f'\nHeFESTo: {n} points, {N_JOBS} at a time, work dir {WORK_DIR}')
 with ThreadPoolExecutor(N_JOBS) as ex:
     hef = list(ex.map(run_hef, range(n)))
 H = {k: np.array([h[k] if h else np.nan for h in hef]) for k in ['rho', 'Vp', 'Vs']}
 print(f'HeFESTo ok: {np.sum(np.isfinite(H["rho"]))}/{n}')
+for i in range(n):
+    if not np.isfinite(H['rho'][i]):
+        print(f'  HeFESTo failed at P {PP[i]:.1f} GPa  T {TT[i]:.0f} K   (see {WORK_DIR}/pt_{i:02d}/hefesto.log)')
 
 # ---------------------------------------------------------------- table
 rel = lambda a, b: 100*(a - b)/b

@@ -103,14 +103,18 @@ def read_f56(f56):
     # converge can leave the header only, or '****' fields: treat both as a failed point.
     if not os.path.exists(f56):
         return None
+    # the last column (dominant_phase, e.g. 'ol') is text: read only the three columns needed
     lines = open(f56).read().splitlines()
-    if len(lines) < 3 or len(lines[2].split()) != len(lines[1].split()):
+    if len(lines) < 3:
+        return None
+    names, vals = lines[1].split(), lines[2].split()
+    if len(vals) < len(names):
         return None
     try:
-        row = dict(zip(lines[1].split(), [float(v) for v in lines[2].split()]))
+        return {k: float(vals[names.index(c)])
+                for k, c in [('rho', 'rho(g/cm^3)'), ('Vp', 'VP(km/s)'), ('Vs', 'VS(km/s)')]}
     except ValueError:
         return None
-    return {'rho': row['rho(g/cm^3)'], 'Vp': row['VP(km/s)'], 'Vs': row['VS(km/s)']}
 
 def run_hef(i):
     rd = os.path.join(WORK_DIR, f'pt_{i:02d}')
@@ -170,7 +174,7 @@ for lab, a, b in [('rho old', old['rho'], H['rho']), ('rho new', new['rho'], H['
                   ('Vs old', old['Vs'], H['Vs']), ('Vs new', new['Vs'], H['Vs']),
                   ('rho frozen-eq', frz['rho'], new['rho']), ('Vs frozen-eq', frz['Vs'], new['Vs'])]:
     r = np.abs(rel(a[m], b[m]))
-    print(f'  {lab:<15} {np.mean(r):6.3f} / {np.max(r):6.3f}')
+    print(f'  {lab:<15} {np.mean(r):6.3f} / {np.max(r):6.3f}' if r.size else f'  {lab:<15} no HeFESTo points')
 # shell 55-100 km: 4 pi r^2 dr rho = 12.57 * (3.312e6 m)^2 * 4.5e4 m * 3400 kg/m3 = 2.1e22 kg = 3.3 % of M
 print(f'\n  the Moho-100 km shell is ~3.3 % of the mass of Mars: a mean density error e % there is ~0.033*e % of M')
 print(f'  target mass sigma ~0.045 %  ->  tolerable mean density error in this shell ~{0.045/0.033:.1f} %')

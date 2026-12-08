@@ -20,6 +20,10 @@ SAMPLES = os.environ.get('SAMPLES', 'H1,H3').split(',')
 H_A     = float(os.environ.get('H_A', 48))
 H_B     = float(os.environ.get('H_B', 52))
 N_DETAIL = int(os.environ.get('N_DETAIL', 4))
+# DEPTH_SCALE=1: source depths inside the Samuel crust (< 66.7 km) are stretched with the
+# crust, z_src * h / 66.7, so a source keeps its place in the (stretched) crustal profile
+DEPTH_SCALE = os.environ.get('DEPTH_SCALE', '0') == '1'
+H_SAMUEL = 66.7
 
 spec = importlib.util.spec_from_file_location('t99', os.path.join(HERE, '99.core_compensation_test.py'))
 t99 = importlib.util.module_from_spec(spec); spec.loader.exec_module(t99)
@@ -32,12 +36,15 @@ PAIRS = {'S-P': ('S', 'P'), 'pP-P': ('pP', 'P'), 'sP-P': ('sP', 'P'), 'PP-P': ('
          'ScS-S': ('ScS', 'S'), 'SS-PP': ('SS', 'PP'), 'SKS-PP': ('SKS', 'PP'),
          'PP-PbdiffPcP': ('PP', 'Pdiff')}
 
-def per_event(npz):
+def per_event(npz, h):
     tm = TauPyModel(model=npz)
     out = {}
     for ev, obs in m.SAMUEL_DATA.items():
         try:
-            arr = tm.get_travel_times(source_depth_in_km=obs.get('depth', 10.0),
+            z = obs.get('depth', 10.0)
+            if DEPTH_SCALE and z < H_SAMUEL:
+                z = z*h/H_SAMUEL
+            arr = tm.get_travel_times(source_depth_in_km=z,
                                       distance_in_degree=obs['delta'],
                                       phase_list=STD + (['Pdiff'] if ev == 'S1000a' else []))
         except Exception as e:
@@ -63,8 +70,8 @@ for s in SAMPLES:
     ids = {r['h']: r['id'] for r in R if r['sample'] == s}
     if H_A not in ids or H_B not in ids:
         print(f'{s}: no 96 case at h={H_A} or {H_B}'); continue
-    ea = per_event(os.path.join(m.TAUP_WORK_DIR, f't96_{ids[H_A]:03d}.npz'))
-    eb = per_event(os.path.join(m.TAUP_WORK_DIR, f't96_{ids[H_B]:03d}.npz'))
+    ea = per_event(os.path.join(m.TAUP_WORK_DIR, f't96_{ids[H_A]:03d}.npz'), H_A)
+    eb = per_event(os.path.join(m.TAUP_WORK_DIR, f't96_{ids[H_B]:03d}.npz'), H_B)
     rows = []
     for ev in m.SAMUEL_DATA:
         a, b = ea[ev]['term'], eb[ev]['term']
@@ -72,7 +79,7 @@ for s in SAMPLES:
             rows.append((b - a, ev, a, b))
     rows.sort()
     tot_a = sum(r[2] for r in rows); tot_b = sum(r[3] for r in rows)
-    print(f'\n== {s}: event terms at h={H_A:.0f} vs {H_B:.0f} km (sum {tot_a:.2f} -> {tot_b:.2f})')
+    print(f'\n== {s} (DEPTH_SCALE={DEPTH_SCALE}): event terms at h={H_A:.0f} vs {H_B:.0f} km (sum {tot_a:.2f} -> {tot_b:.2f})')
     print(f"{'event':>8} {'depth':>6} {'delta':>6} {'h_A':>6} {'h_B':>6} {'diff':>6}")
     for d, ev, a, b in rows:
         if abs(d) >= 0.05:

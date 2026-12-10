@@ -9,7 +9,7 @@ which makes the planet too heavy.
 
 Test: same a86 samples as 99 (heavy/low-Mg# H0-H3 and light/high-Mg# L0-L1, dws = 0).
 Only the crustal VELOCITIES change: Vp, Vs over 0-h are the pointwise median of the 1000
-Khan 2023 models at the absolute depth (khan2023_crust_median.npz; Khan Moho ~45 km, so for
+Khan 2023 models at the absolute depth (khan2023_crust_median.txt; Khan Moho ~45 km, so for
 h > 45 the 45-h segment gets Khan's mantle velocities). Density and the Wieczorek crust
 search are unchanged, so mass and MoI are as in a86. Source depths unchanged.
 Expectation if the hypothesis holds: the heavy (low-Mg#) samples lose their travel-time
@@ -24,7 +24,8 @@ import numpy as np
 
 HERE   = os.path.dirname(os.path.abspath(__file__))
 OUTDIR = os.path.join(HERE, '162_out')
-KHAN   = np.load(os.path.join(HERE, 'khan2023_crust_median.npz'))
+_k     = np.loadtxt(os.path.join(HERE, 'khan2023_crust_median.txt'))
+KHAN   = {'z_km': _k[:, 0], 'vp': _k[:, 1], 'vs': _k[:, 2]}
 
 def _load99():
     spec = importlib.util.spec_from_file_location('t99', os.path.join(HERE, '99.core_compensation_test.py'))

@@ -24,6 +24,7 @@ Run on beno3 (repo root), after 162 (needs its TauP files and 162_out):
   for i in $(seq 0 11); do CASE_SEL=$i NPROC=12 nohup python 163.event_relocation_test.py > 163_$i.log 2>&1 & done
   MERGE=1 python 163.event_relocation_test.py
 Options: DDELTA (10), DSTEP (1), ZMIN (5), ZMAX (100), ZSTEP (5), FIXED (S1000a,S1094b)
+MERGE options: EXCLUDE=ev1,ev2 (drop events from the totals), GAIN=1 (per-event gain fixed - d+z)
 """
 import os, sys, json, glob, time, importlib.util
 import numpy as np
@@ -163,6 +164,29 @@ def run(sel, nproc):
 def merge():
     R = [json.load(open(f)) for f in glob.glob(os.path.join(OUTDIR, 'case_*.json'))]
     R.sort(key=lambda r: (r['tag'], r['sample']))
+    # EXCLUDE=S0976a,S1102a,S1153a: drop these events from all three totals (from the saved per-event terms)
+    excl = [e for e in os.environ.get('EXCLUDE', '').split(',') if e]
+    if excl:
+        print(f'excluding {excl} from all totals')
+        for r in R:
+            ok = {e: v for e, v in r['events'].items() if v['term0'] is not None and e not in excl}
+            r['tt_fixed'] = sum(v['term0'] for v in ok.values())
+            r['tt_z'] = sum(v['term_z'] for v in ok.values())
+            r['tt_dz'] = sum(v['term_dz'] for v in ok.values())
+            r['tt162'] = float('nan')
+    # per-event change of the relocated term (fixed - d+z), group means, to see where the gain comes from
+    if os.environ.get('GAIN'):
+        evs = sorted({e for r in R for e in r['events']})
+        print(f"{'event':>8} | " + ' '.join(f'{t}-{g[0]}'.rjust(7) for t in ('S', 'K') for g in ('heavy', 'light')))
+        for ev in evs:
+            cells = []
+            for tag in ('S', 'K'):
+                for g in ('heavy', 'light'):
+                    E = [r['events'][ev] for r in R if r['tag'] == tag and r['group'] == g and ev in r['events']
+                         and r['events'][ev]['term0'] is not None]
+                    cells.append(f"{np.mean([e['term0'] - e['term_dz'] for e in E]):7.2f}" if E else ' ' * 7)
+            print(f'{ev:>8} | ' + ' '.join(cells))
+        print()
     print(f"{'crust':>5} {'smp':>4} {'ch':>3} {'Mg#':>6} | {'162':>6} {'fixed':>6} {'z only':>6} {'d+z':>6} | {'fail':>4}")
     for r in R:
         t162 = r['tt162'] if isinstance(r['tt162'], (int, float)) else float('nan')

@@ -23,7 +23,7 @@ fixed locations; if it stays, look elsewhere (anelasticity).
 Run on beno3 (repo root), after 162 (needs its TauP files and 162_out):
   for i in $(seq 0 11); do CASE_SEL=$i NPROC=12 nohup python 163.event_relocation_test.py > 163_$i.log 2>&1 & done
   MERGE=1 python 163.event_relocation_test.py
-Options: DDELTA (10), DSTEP (1), ZMIN (5), ZMAX (100), ZSTEP (5), FIXED (S1000a,S1094b)
+Options: PRIOR (0; 1 = penalise with Drilleau 2024 location sigmas, output 163_out_prior), DDELTA (10), DSTEP (1), ZMIN (5), ZMAX (100), ZSTEP (5), FIXED (S1000a,S1094b)
 MERGE options: EXCLUDE=ev1,ev2 (drop events from the totals), GAIN=1 (per-event gain fixed - d+z)
 """
 import os, sys, json, glob, time, importlib.util
@@ -31,7 +31,21 @@ import numpy as np
 
 HERE   = os.path.dirname(os.path.abspath(__file__))
 IN162  = os.path.join(HERE, '162_out')
-OUTDIR = os.path.join(HERE, '163_out')
+# PRIOR=1: penalise the relocation with the location uncertainties of Drilleau et al. 2024 GRL SM
+# Table S7.1 (1D column; the same sigma_delta, sigma_depth that went into sigma_loc of the data, 83/86):
+#   objective = event term + |delta - delta0|/sigma_delta + |depth - depth0|/sigma_depth   (L1, like the misfit)
+# The reported terms are the travel-time event terms at the penalised optimum (penalty stored apart).
+PRIOR  = os.environ.get('PRIOR', '0') == '1'
+OUTDIR = os.path.join(HERE, '163_out_prior' if PRIOR else '163_out')
+LOC_SIG = {   # event: (sigma_delta [deg], sigma_depth [km]); Drilleau 2024 SM Table S7.1 (copied from 83)
+ 'S0154a': (2.2, 24.1), 'S0173a': (1.5, 13.0), 'S0185a': (1.6, 9.6), 'S0235b': (1.5, 9.9),
+ 'S0325a': (2.0, 9.2), 'S0407a': (1.6, 10.1), 'S0409d': (2.2, 7.2), 'S0474a': (2.5, 18.7),
+ 'S0484b': (1.4, 15.6), 'S0784a': (1.9, 8.4), 'S0802a': (2.3, 8.9), 'S0809a': (2.8, 10.0),
+ 'S0820a': (2.3, 8.1), 'S0861a': (3.0, 28.4), 'S0864a': (3.2, 15.5), 'S0916d': (1.4, 20.0),
+ 'S0918a': (2.2, 26.2), 'S0976a': (2.6, 29.5), 'S1012d': (1.9, 5.4), 'S1015f': (2.1, 8.8),
+ 'S1022a': (2.2, 6.0), 'S1039b': (2.8, 13.1), 'S1048d': (1.7, 12.1), 'S1102a': (2.9, 23.1),
+ 'S1133c': (2.1, 4.5), 'S1153a': (2.7, 42.4), 'S1157a': (2.1, 7.7), 'S1197a': (2.0, 10.3),
+ 'S1222a': (2.4, 25.0)}
 DDELTA = float(os.environ.get('DDELTA', 10))
 DSTEP  = float(os.environ.get('DSTEP', 1))
 ZMIN   = float(os.environ.get('ZMIN', 5))
@@ -80,38 +94,43 @@ def relocate(tm, m, ev, obs):
     if ev in FIXED:
         res.update(term_z=res['term0'], z_best_z=z0, term_dz=res['term0'], d_best=d0, z_best=z0)
         return res
+    sd, sz = LOC_SIG.get(ev, (np.inf, np.inf))
+    def obj(v, d, z):        # what is minimised; equals v unless PRIOR
+        return v + (abs(d - d0)/sd + abs(z - z0)/sz if PRIOR else 0.0)
     deltas = d0 + np.arange(-DDELTA, DDELTA + 1e-9, DSTEP)
     deltas = deltas[(deltas > 0.5) & (deltas < 179.5)]
     depths = np.arange(ZMIN, ZMAX + 1e-9, ZSTEP)
-    best, best_z = (np.inf, d0, z0), (np.inf, z0)
+    best, best_z = (np.inf, np.inf, d0, z0), (np.inf, np.inf, z0)     # (objective, term, ...)
     for z in depths:                          # depth outer: TauP caches the depth-corrected model
         for d in deltas:
             v = event_term(tm, m, ev, obs, d, z)
             if v is None:
                 continue
-            if v < best[0]:
-                best = (v, d, z)
-            if abs(d - d0) < 1e-6 and v < best_z[0]:
-                best_z = (v, z)
+            o = obj(v, d, z)
+            if o < best[0]:
+                best = (o, v, d, z)
+            if abs(d - d0) < 1e-6 and o < best_z[0]:
+                best_z = (o, v, z)
     # refine both optima
-    _, db, zb = best
+    _, _, db, zb = best
     for z in np.arange(max(1.0, zb - ZSTEP), zb + ZSTEP + 1e-9, 1.0):
         for d in np.arange(db - DSTEP, db + DSTEP + 1e-9, DSTEP/4):
             v = event_term(tm, m, ev, obs, d, z)
-            if v is not None and v < best[0]:
-                best = (v, d, z)
-    for z in np.arange(max(1.0, best_z[1] - ZSTEP), best_z[1] + ZSTEP + 1e-9, 1.0):
+            if v is not None and obj(v, d, z) < best[0]:
+                best = (obj(v, d, z), v, d, z)
+    for z in np.arange(max(1.0, best_z[2] - ZSTEP), best_z[2] + ZSTEP + 1e-9, 1.0):
         v = event_term(tm, m, ev, obs, d0, z)
-        if v is not None and v < best_z[0]:
-            best_z = (v, z)
-    # never worse than the original location
+        if v is not None and obj(v, d0, z) < best_z[0]:
+            best_z = (obj(v, d0, z), v, z)
+    # never worse than the original location (objective there = term0)
     if res['term0'] is not None:
         if res['term0'] < best[0]:
-            best = (res['term0'], d0, z0)
+            best = (res['term0'], res['term0'], d0, z0)
         if res['term0'] < best_z[0]:
-            best_z = (res['term0'], z0)
-    res.update(term_z=float(best_z[0]), z_best_z=float(best_z[1]),
-               term_dz=float(best[0]), d_best=float(best[1]), z_best=float(best[2]))
+            best_z = (res['term0'], res['term0'], z0)
+    res.update(term_z=float(best_z[1]), z_best_z=float(best_z[2]),
+               term_dz=float(best[1]), d_best=float(best[2]), z_best=float(best[3]),
+               pen_z=float(best_z[0] - best_z[1]), pen_dz=float(best[0] - best[1]))
     return res
 
 def jobs():
@@ -154,6 +173,8 @@ def run(sel, nproc):
         out['tt_fixed'] = sum(r['term0'] for r in ok)
         out['tt_z'] = sum(r['term_z'] for r in ok)
         out['tt_dz'] = sum(r['term_dz'] for r in ok)
+        out['pen_dz'] = sum(r.get('pen_dz', 0.0) for r in ok)
+        out['prior'] = PRIOR
         out['events'] = ev_out
         out['minutes'] = (time.time() - t0)/60
         with open(os.path.join(OUTDIR, f"case_{j['id']:03d}_{j['tag']}.json"), 'w') as f:

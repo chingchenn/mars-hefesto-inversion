@@ -2135,6 +2135,18 @@ def _forward_impl(params, run_dir, model_name, samuel_cache):
         taup_model = build_taup(prof, model_name, samuel_cache)
     except Exception as e:
         print(f"  TauP failed: {e}")
+        # a87: keep the .nd of a failed build for debugging (the *_current file is reused)
+        try:
+            import shutil
+            _nd = os.path.join(TAUP_WORK_DIR, f"{model_name.replace('.npz', '')}.nd")
+            _keep = os.path.join(TAUP_WORK_DIR, 'failed')
+            os.makedirs(_keep, exist_ok=True)
+            if os.path.exists(_nd):
+                _dst = os.path.join(_keep, f"{model_name.replace('.npz', '')}_{os.getpid()}_{datetime.now():%H%M%S%f}.nd")
+                shutil.copy(_nd, _dst)
+                print(f"  TauP failed: .nd kept as {_dst}")
+        except Exception as _e:
+            print(f"  TauP failed: could not keep .nd ({_e})")
         return None, None, None, None, None
  
     misfit, n_data, components = compute_misfit(

@@ -83,8 +83,10 @@ a87 (copy of the a84 script, which is unchanged). Main-result version (Paul 12/7
                          observation (TauP branch artefacts, e.g. PPP-P 2400 s vs 22.5 s) counts
                          as a missing phase (MISS_PENALTY) and is recorded in tt_n_absurd.
                          Real residuals reach ~6.5 sigma, branch jumps ~100+ sigma (a34 notes).
-  TauP                   broadcast errors in the TauP model build (99 case 16: shapes (451,)
-                         (452,)) are still rejections; not fixed here.
+  TauP                   fixed the broadcast error of the TauP build (99 case 16: shapes (451,)
+                         (452,)): the crust in the .nd now ends at the top of the mantle grid
+                         (depths went backwards by < 0.1 km when the last crust search moved h).
+                         A failed build keeps its .nd in TAUP_WORK_DIR/failed/.
 """
 
 import os
@@ -1828,8 +1830,14 @@ def build_taup(prof, model_name, samuel_cache):
     with open(nd_path, 'w') as f:
         # ── 固定層:Samuel 高解析度 ────────────────────────────────────────
         if CRUST_MODE == 'wieczorek':                    # a84: crust 0-h, Moho at h
-            z_cr = np.linspace(0.0, prof['crust']['h'], 100)
-            r_cr, vp_cr, vs_cr = sc_crust(z_cr, prof['crust'], samuel_cache)
+            # a87: end the crust at the top of the mantle grid, not at crust['h']. The grid is
+            # built with the h of the previous iteration and the crust search then moves h by up to
+            # the 0.1 km tolerance; when the new h is deeper than the mantle top the .nd depths go
+            # backwards (e.g. crust to 58.172 km, mantle from 58.082 km) and obspy TauP fails with
+            # "operands could not be broadcast ... (451,) (452,)" (99 case 16; t87e_a45, 12/14).
+            z_moho_grid = float(z[m_man][0])
+            z_cr = np.linspace(0.0, z_moho_grid, 100)
+            r_cr, vp_cr, vs_cr = sc_crust(z_cr, dict(prof['crust'], h=z_moho_grid), samuel_cache)
         else:
             z_cr, vp_cr, vs_cr, r_cr = (samuel_cache['crust_z'], samuel_cache['crust_vp'],
                                         samuel_cache['crust_vs'], samuel_cache['crust_rho'])

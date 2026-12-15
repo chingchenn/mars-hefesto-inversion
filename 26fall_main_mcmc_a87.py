@@ -2484,11 +2484,13 @@ if __name__ == "__main__":
                 start_params = json.load(f)
         missing = [k for k in PRIOR if k not in start_params]
         if missing and set(missing) <= set(W_KEYS):
-            # a70/a87: older end states lack w_C and/or w_H; start them at a small value inside
-            # the prior (a uniform draw of both often breaks the joint stoichiometric limit)
+            # a70/a87: older end states lack w_C and/or w_H; start them at 0 (the prior's lower
+            # bound). A nonzero value can break the joint stoichiometric limit n_Fe >= 0: the a75 end
+            # state (w_S 0.113, w_C 0.038) plus w_H 0.0025 has n_Fe < 0, the start is rejected and
+            # run_mcmc falls back to random prior draws (t87_a39/a45, 12/14).
             for k in missing:
-                start_params[k] = START_PARAMS[k]
-                print(f"a87: {k} not in --start, set to {start_params[k]:.4f}")
+                start_params[k] = 0.0
+                print(f"a87: {k} not in --start, set to 0")
         elif missing:
             raise ValueError(f"--start missing: {missing}")
 

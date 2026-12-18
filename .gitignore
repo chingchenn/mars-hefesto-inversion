@@ -227,3 +227,9 @@ mars_config.py
 *.html
 .DS_Store
 start_*/
+
+# local inputs and outputs
+figures/
+adin_files/
+*.in
+90_rep_model.json

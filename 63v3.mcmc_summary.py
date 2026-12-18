@@ -44,8 +44,8 @@ import mars_config as cfg
 from mars_config import FIG_DIR
 CHAIN_DIR = cfg.MCMC_DIR          # figures are saved next to this script
 
-PREFIX       = 'chain_a71_YM20'                         # main run (a70 = +C, a71 = +H)
-COMPARE      = ['chain_a64_YM20', 'chain_a71_YM20']    # thin lines in Fig A; [] to skip
+PREFIX       = 'chain_a86_YM20'                         # main run (a75 = Fe-S-C, a79 = Fe-S-H)
+COMPARE      = ['chain_a64_YM20', 'chain_a79_YM20']    # thin lines in Fig A; [] to skip
 PRIOR_PREFIX = None    # prior-only run (likelihood off); None = uniform prior from PRIOR
 
 EXCLUDE     = []
@@ -74,7 +74,7 @@ LABEL = {'T_lit': r'$T_{lit}$ (K)', 'P_lit': r'$P_{lit}$ (GPa)', 'Mg#': 'Mg# (ma
          'BML_thickness': 'BML thickness (km)', 'R_cmb': r'$R_{CMB}$ (km)',
          'w_S': r'$w_S$', 'w_C': r'$w_C$', 'w_H': r'$w_H$'}
 # a70/a71: 9th parameter (extra core light element); added to PRIOR/DEEP/PARAMS when the main run has it
-LIGHT_PRIOR = {'w_C': (0.0, 0.02), 'w_H': (0.0, 0.01)}
+LIGHT_PRIOR = {'w_C': (0.0, 0.067), 'w_H': (0.0, 0.018)}   # a75+ (stoichiometric); a70-a73 used 0.02 / 0.01
 
 STATES      = ['solid', 'layered', 'molten']
 STATE_COLOR = {'solid': '#4E6E8E', 'layered': '#7B9E87', 'molten': '#CD5C5C'}

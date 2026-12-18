@@ -31,14 +31,12 @@ import core_fes as CF
 import core_fes_x as CX
 
 # (label, prefix, light, colour, marker)
-RUNS = [('a64', 'chain_a64_YM20', 'none', '#333333', 'o'),
-        ('a70', 'chain_a70_YM20', 'C',    '#CD5C5C', 'o'),
-        ('a74', 'chain_a74_YM20', 'C',    '#FF8C00', 'o'),
-        ('a71', 'chain_a71_YM20', 'H',    '#7FA7D9', 'o'),
-        ('a73', 'chain_a73_YM20', 'H',    '#1F4E9E', 'o')]
+RUNS = [('a64', 'chain_a64_YM20', 'none', '#333333', 'o'),     # Fe-S, no SKS
+        ('a75', 'chain_a75_YM20', 'C',    '#CD5C5C', 'o'),     # Fe-S-C (12/7: was a70/a74)
+        ('a79', 'chain_a79_YM20', 'H',    '#1F5FA8', 'o')]     # Fe-S-H (12/7: was a71/a73)
 EXCLUDE   = ['chain_a71_YM20_10', 'chain_a71_YM20_12']   # stuck without SKS (155)
-BURN_FRAC = 0.4
-MIN_STEPS = 300
+BURN_FRAC = 1/3
+MIN_STEPS = 400
 N_PLOT    = 2500        # random samples per run (rho_CMB is recomputed for these)
 SEED      = 0
 SAVE_FIG  = os.environ.get('SAVE_FIG') == '1'

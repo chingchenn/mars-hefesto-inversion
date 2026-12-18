@@ -53,12 +53,12 @@ import matplotlib.patches as mpatches
 import mars_config as cfg
 from mars_config import FIG_DIR
 CHAIN_DIR = cfg.MCMC_DIR          # figures are saved next to this script
-PREFIX    = 'chain_a77_YM20'     # main result (YM20, Hd, gravity penalty); was chain_a61t_YM20
+PREFIX    = os.environ.get('PREFIX', 'chain_a86_YM20')     # 12/15: PREFIX=chain_a87_EH45 python 113...; main result (YM20, Hd, Fe-S-C); a77 = chain_a77_TA, a78 = chain_a78_EH45, a79 = chain_a79_YM20 (H)
 EXCLUDE   = []
 
 BURNIN_FRAC = 0.4          # same as 63v2
 DROP_LAST   = 1            # last line may be half written
-MIN_STEPS   = 100          # a64 is still running; raise to 400 when finished
+MIN_STEPS   = 400          # a75-a79 finished
 H_STATE_TOL = 1.0          # km, sublayer thickness threshold for the state labels
 SAVE_FIG    = os.environ.get('SAVE_FIG') == '1'   # off by default; run with SAVE_FIG=1 to save to FIG_DIR
 PAPER       = True         # True = no suptitle (text goes into the caption)
@@ -92,8 +92,8 @@ PRIOR = {
     'BML_thickness': (   0.0,  400.0),
     'w_S':           (  0.00,  0.365),   # a62+ (a60/a61t: 0.05)
     'R_cmb':         (1400.0, 1900.0),
-    'w_C':           (   0.0,   0.02),   # v6: a70 (Fe3C), 26fall_main_mcmc_a70.py --light C
-    'w_H':           (   0.0,   0.01),   # v6: a71 (FeH),  --light H
+    'w_C':           (   0.0,  0.067),   # a75+: Fe3C stoichiometry (--wc_max 0.067); a70/a72 used 0.02
+    'w_H':           (   0.0,  0.018),   # a76+: FeH stoichiometry (--wh_max 0.018); a71/a73 used 0.01
 }
 LABELS = {'T_lit': r'$T_{lit}$ (K)', 'P_lit': r'$P_{lit}$ (GPa)',
           'Mg#': 'Mg# (mantle)', 'T_core': r'$T_{core}$ (K)',
@@ -169,6 +169,18 @@ if not names:
     raise SystemExit('no usable chains')
 chain_id = np.array(chain_id)
 print(f'{PREFIX}: {len(names)} chains, {len(samples)} post burn-in samples')
+
+# 12/15: take the prior bounds from the run's own config.json (a62+ store PRIOR), so runs with a
+# different prior (a84+: R_cmb 1300-1900; a70/a72: w_C 0-0.02) get the right axes and posterior/prior
+_cfgf = os.path.join(CHAIN_DIR, names[0], 'config.json')
+if os.path.exists(_cfgf):
+    _pr = json.load(open(_cfgf)).get('PRIOR') or {}
+    for _k, _v in _pr.items():
+        if _k in PRIOR and tuple(map(float, _v)) != PRIOR[_k]:
+            print(f'  prior {_k}: {PRIOR[_k]} -> {tuple(map(float, _v))} (from config.json)')
+        PRIOR[_k] = tuple(map(float, _v))
+else:
+    print('  no config.json: prior bounds from the PRIOR table in this script')
 
 # v6: extra core light element (9-parameter runs); inserted right after w_S
 LIGHT = [k for k in ('w_C', 'w_H') if k in samples[0]['params']]

@@ -20,14 +20,12 @@ import matplotlib.pyplot as plt
 from mars_config import MCMC_DIR, FIG_DIR
 
 RUNS = [('a64', 'chain_a64_YM20', '#333333'),
-        ('a70', 'chain_a70_YM20', '#CD5C5C'),
-        ('a72', 'chain_a72_YM20', '#8B0000'),
-        ('a74', 'chain_a74_YM20', '#FF8C00'),
-        ('a71', 'chain_a71_YM20', '#7FA7D9'),
-        ('a73', 'chain_a73_YM20', '#1F4E9E')]
+        ('a75', 'chain_a75_YM20', '#CD5C5C'),      # 12/7: Fe-S-C (was a70-a74)
+        ('a79', 'chain_a79_YM20', '#1F5FA8'),      # 12/7: Fe-S-H (was a71/a73)
+        ('a85', 'chain_a85_YM20', '#2CA02C')]      # M: Wieczorek crust (not converged)
 EXCLUDE   = ['chain_a71_YM20_10', 'chain_a71_YM20_12']   # stuck without SKS (155)
-BURN_FRAC = 0.4
-MIN_STEPS = 300
+BURN_FRAC = 1/3
+MIN_STEPS = 400
 
 MASS_OBS   = 6.4171e23
 MOI_OBS    = 0.3634

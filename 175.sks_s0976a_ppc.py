@@ -111,6 +111,8 @@ def compute():
                 pp, ss, sks = first(a, 'PP'), first(a, 'SS'), first(a, 'SKS')
                 rec[f'sks976_{tag}'] = None if (sks is None or pp is None) else sks - pp
                 rec[f'sspp976_{tag}'] = None if (ss is None or pp is None) else ss - pp
+                if pp is not None:      # every SKS branch, not only the earliest
+                    rec[f'sks976_all_{tag}'] = sorted({round(t.time - pp, 2) for t in a if t.name == 'SKS'})
             a = taup.get_travel_times(source_depth_in_km=z1000, distance_in_degree=ev1000['delta'],
                                       phase_list=['PP', 'SKS'])
             pp, sks = first(a, 'PP'), first(a, 'SKS')
@@ -158,6 +160,11 @@ def plot():
     for tag in ('lo', 'hi'):
         dd = g(f'sks976_{tag}') - g('sks976_mid')
         print(f'  Delta {DELTAS[tag]:.1f}: shift vs 143.6 median {np.nanmedian(dd):+.1f} s')
+    nb = np.array([len(r.get('sks976_all_mid') or []) for r in ok])
+    print(f'  SKS branches at 143.6: {dict(zip(*np.unique(nb, return_counts=True)))}')
+    late = [r['sks976_all_mid'][-1] for r in ok if r.get('sks976_all_mid')]
+    if late:
+        print(f'  latest SKS branch: median {np.median(late):.1f} s (earliest is used above)')
     print(f'  SS-PP at 143.6: median {np.nanmedian(g("sspp976_mid")):.1f} s (obs 854.4 in likelihood)')
 
     fig, ax = plt.subplots(1, 3, figsize=(17, 5))
